@@ -36,6 +36,10 @@ export default function GPSGeotagging() {
     (state) => state.updateImageMetadata,
   );
 
+  const updateImageDraft = useImageStore(
+  (state) => state.updateImageDraft,
+);
+
   const metadata = selectedImageId
     ? metadataByImageId[selectedImageId]
     : undefined;
@@ -48,13 +52,41 @@ export default function GPSGeotagging() {
   const altitude = metadata?.altitude ?? 0;
 
   const updatePosition = (next: [number, number]) => {
-    if (!selectedImageId) return;
+  if (!selectedImageId) return;
 
-    updateImageMetadata(selectedImageId, {
-      latitude: next[0],
-      longitude: next[1],
-    });
-  };
+  const [latitude, longitude] = next;
+
+  // Update the workspace coordinates for the map.
+  updateImageMetadata(selectedImageId, {
+    latitude,
+    longitude,
+  });
+
+  // Update the actual EXIF GPS draft fields.
+  updateImageDraft(
+    selectedImageId,
+    "EXIF:GPSLatitude",
+    String(Math.abs(latitude)),
+  );
+
+  updateImageDraft(
+    selectedImageId,
+    "EXIF:GPSLatitudeRef",
+    latitude < 0 ? "S" : "N",
+  );
+
+  updateImageDraft(
+    selectedImageId,
+    "EXIF:GPSLongitude",
+    String(Math.abs(longitude)),
+  );
+
+  updateImageDraft(
+    selectedImageId,
+    "EXIF:GPSLongitudeRef",
+    longitude < 0 ? "W" : "E",
+  );
+};
 
   const searchLocation = async () => {
     if (!query.trim()) return;
