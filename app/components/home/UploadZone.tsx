@@ -25,6 +25,9 @@ const MAX_FILES = 10;
 export default function UploadZone() {
   const [images, setImages] = useState<ImageFile[]>([]);
   const [error, setError] = useState("");
+  const [convertingImageId, setConvertingImageId] = useState<string | null>(
+  null
+);
   const router = useRouter();
   const savedImages = useImageStore((state) => state.images);
   const isHydrated = useImageStore((state) => state.isHydrated);
@@ -87,6 +90,71 @@ export default function UploadZone() {
     setImages([]);
     setError("");
   };
+
+  const convertToWebP = async (image: ImageFile) => {
+  if (image.file.type === "image/webp") return;
+
+  try {
+    setError("");
+    setConvertingImageId(image.id);
+
+    // Decode the original image.
+    const bitmap = await createImageBitmap(image.file);
+
+    // Create a canvas with the original dimensions.
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      throw new Error("Could not create image conversion context.");
+    }
+
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+
+    // Convert the canvas into WebP.
+    const webpBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            resolve(blob);
+          } else {
+            reject(new Error("WebP conversion failed."));
+          }
+        },
+        "image/webp",
+        0.92
+      );
+    });
+
+    // Generate the new filename.
+    const newFileName = image.file.name.replace(/\.[^.]+$/, "") + ".webp";
+
+    // Create a temporary download link.
+    const downloadUrl = URL.createObjectURL(webpBlob);
+    const link = document.createElement("a");
+
+    link.href = downloadUrl;
+    link.download = newFileName;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(downloadUrl);
+  } catch (err) {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Something went wrong during conversion."
+    );
+  } finally {
+    setConvertingImageId(null);
+  }
+};
 
   const handleUpload = () => {
     if (!images.length) return;
@@ -202,14 +270,30 @@ export default function UploadZone() {
                 </div>
 
                 <div className="p-3">
-                  <p className="truncate text-sm font-medium">
-                    {image.file.name}
-                  </p>
+  <p className="truncate text-sm font-medium">
+    {image.file.name}
+  </p>
 
-                  <p className="mt-1 text-xs text-gray-500">
-                    {(image.file.size / 1024 / 1024).toFixed(2)} MB
-                  </p>
-                </div>
+  <p className="mt-1 text-xs text-gray-500">
+    {(image.file.size / 1024 / 1024).toFixed(2)} MB
+  </p>
+
+  {image.file.type === "image/webp" ? (
+    <p className="mt-3 text-xs text-green-400">
+      Already WebP
+    </p>
+  ) : (
+    <button
+      onClick={() => convertToWebP(image)}
+      disabled={convertingImageId !== null}
+      className="mt-3 w-full rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-300 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {convertingImageId === image.id
+        ? "Converting..."
+        : "Convert to WebP"}
+    </button>
+  )}
+</div>
               </div>
             ))}
           </div>
