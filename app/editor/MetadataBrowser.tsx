@@ -136,21 +136,41 @@ export default function MetadataBrowser({ file }: MetadataBrowserProps) {
       const verifiedRecord = verifiedMetadata[0] ?? {};
 
       // Verify every edited field.
-      for (const [key, expectedValue] of Object.entries(tags)) {
-        const actualValue = verifiedRecord[key];
+      
+for (const [key, expectedValue] of Object.entries(tags)) {
+  const actualValue = verifiedRecord[key];
 
-        if (actualValue === undefined || actualValue === null) {
-          throw new Error(`Verification failed: ${key} was not found.`);
-        }
+  if (actualValue === undefined || actualValue === null) {
+    throw new Error(`Verification failed: ${key} was not found.`);
+  }
 
-        if (typeof expectedValue === "number") {
-          if (Number(actualValue) !== expectedValue) {
-            throw new Error(`Verification failed for ${key}.`);
-          }
-        } else if (String(actualValue) !== expectedValue) {
-          throw new Error(`Verification failed for ${key}.`);
-        }
-      }
+  const isGpsCoordinate = [
+    "GPSLatitude",
+    "GPSLongitude",
+    "EXIF:GPSLatitude",
+    "EXIF:GPSLongitude",
+  ].includes(key);
+
+  if (isGpsCoordinate) {
+    const expected = Number(expectedValue);
+    const actual = Number(actualValue);
+
+    if (
+      !Number.isFinite(expected) ||
+      !Number.isFinite(actual) ||
+      Math.abs(expected - actual) >= 0.00001
+    ) {
+      throw new Error(`Verification failed for ${key}.`);
+    }
+  } else if (typeof expectedValue === "number") {
+    if (Number(actualValue) !== expectedValue) {
+      throw new Error(`Verification failed for ${key}.`);
+    }
+  } else if (String(actualValue) !== expectedValue) {
+    throw new Error(`Verification failed for ${key}.`);
+  }
+}
+
 
       // Download only after successful verification.
       const downloadUrl = URL.createObjectURL(modifiedFile);

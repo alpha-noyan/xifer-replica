@@ -288,21 +288,48 @@ export default function MetadataTabs() {
       const savedMetadata = await readAllMetadata(modifiedFile);
       const savedRaw = savedMetadata[0] ?? {};
 
-      for (const field of changedFields) {
-        const expectedValue = tags[field.key];
-        const actualValue = savedRaw[field.key];
+      
+for (const field of changedFields) {
+  const expectedValue = tags[field.key];
+  const actualValue = savedRaw[field.key];
 
-        const matches =
-          typeof expectedValue === "number"
-            ? Number(actualValue) === expectedValue
-            : String(actualValue ?? "") === String(expectedValue);
+  const isGpsCoordinate = [
+    "EXIF:GPSLatitude",
+    "EXIF:GPSLongitude",
+  ].includes(field.key);
 
-        if (!matches) {
-          throw new Error(
-            `Could not verify the saved value for ${field.label}.`,
-          );
-        }
-      }
+  let matches = false;
+
+  if (isGpsCoordinate) {
+    // EXIF GPS coordinates can have minor floating-point
+    // precision differences after being written and read.
+    const expected = Number(expectedValue);
+    const actual = Number(actualValue);
+
+    matches =
+      Number.isFinite(expected) &&
+      Number.isFinite(actual) &&
+      Math.abs(expected - actual) < 0.00001;
+  } else if (typeof expectedValue === "number") {
+    matches = Number(actualValue) === expectedValue;
+  } else {
+    matches =
+      String(actualValue ?? "") === String(expectedValue);
+  }
+
+  if (!matches) {
+    console.error("Metadata verification failed:", {
+      field: field.key,
+      expected: expectedValue,
+      actual: actualValue,
+    });
+
+    throw new Error(
+      `Could not verify the saved value for ${field.label}.`
+    );
+  }
+}
+
 
       // Download the updated image.
       const url = URL.createObjectURL(modifiedFile);
